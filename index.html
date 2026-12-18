@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>חלון פרלקס הולוגרפי | Off-Axis 3D</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Heebo', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #050810;
+            color: #f8fafc;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        #webgl-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100dvh;
+            z-index: 0;
+        }
+        .glass-panel {
+            background: rgba(9, 14, 26, 0.76);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(148, 163, 184, 0.2);
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #e0f2fe;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:active { transform: scale(1.2); }
+        .drawer-closed { transform: translateY(calc(100% - 44px)); }
+        .drawer-open { transform: translateY(0); }
+        .pip-mirror { transform: scaleX(-1); }
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.85); }
+        }
+        .animate-pulse-dot { animation: pulse-glow 1.8s infinite ease-in-out; }
+    </style>
+</head>
+<body class="font-sans antialiased">
+
+    <div id="webgl-container"></div>
+
+    <div class="pointer-events-none fixed inset-0 z-10 border-[3px] border-sky-400/15 shadow-[inset_0_0_50px_rgba(0,0,0,0.85)]"></div>
+
+    <!-- Top Floating Header -->
+    <header class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+        <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2.5 pointer-events-auto">
+            <div class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8] animate-pulse-dot"></div>
+            <span class="text-sm font-bold tracking-wide text-sky-100 hidden sm:inline">חלון פרלקס 3D</span>
+            <div class="h-4 w-px bg-sky-400/20 hidden sm:block"></div>
+            <div class="flex bg-slate-900/80 p-0.5 rounded-xl border border-slate-700/60">
+                <button id="btn-scene-depth" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-sky-500/25 text-sky-300 border border-sky-400/40 transition">חלון עומק</button>
+                <button id="btn-scene-ui" class="px-2.5 py-1 text-xs font-medium rounded-lg text-slate-400 hover:text-slate-200 border border-transparent transition">ממשק מרחבי</button>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-quick-recenter" title="איפוס מרכז" class="glass-panel rounded-xl p-2.5 text-sky-300 hover:bg-sky-500/20 active:scale-95 transition flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M12 2v4m0 12v4M2 12h4m12 0h4"></path>
+                </svg>
+                <span class="text-xs font-medium hidden sm:inline">איפוס מרכז</span>
+            </button>
+            <button id="btn-toggle-pip" title="הצג/הסתר טלמטריה ומצלמה" class="glass-panel rounded-xl p-2.5 text-slate-300 hover:text-sky-300 hover:bg-sky-500/20 active:scale-95 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Initial CTA -->
+    <div id="cta-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-[90%] max-w-sm pointer-events-auto transition-all duration-500">
+        <button id="btn-start-sensors" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-l from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-sm shadow-[0_0_25px_rgba(14,165,233,0.45)] border border-sky-300/40 active:scale-95 transition flex items-center justify-center gap-2.5">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            </svg>
+            <span>הפעל מצלמה וחיישנים</span>
+        </button>
+        <p class="text-[11px] text-slate-300/80 bg-slate-950/60 px-3 py-1 rounded-full backdrop-blur-md border border-slate-700/50 text-center">
+            בינתיים ניתן לגרור על המסך או להזיז את העכבר לחוויית הפרלקס
+        </p>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300 max-w-[90%]">
+        <div id="toast-text" class="glass-panel rounded-xl px-4 py-2 text-xs font-medium text-sky-200 border-sky-400/40 text-center"></div>
+    </div>
+
+    <!-- PiP Camera & Telemetry -->
+    <aside id="pip-widget" class="fixed top-16 left-3 z-20 glass-panel rounded-2xl p-2 w-44 sm:w-52 transition-all duration-300 hidden">
+        <div class="relative w-full aspect-[4/3] bg-slate-950 rounded-xl overflow-hidden border border-slate-700/70 mb-2">
+            <video id="webcam-video" autoplay playsinline muted class="w-full h-full object-cover pip-mirror opacity-85"></video>
+            <canvas id="debug-overlay" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+            <div id="pip-status-badge" class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/85 text-[9px] font-mono text-amber-300 border border-amber-400/30">ממתין</div>
+        </div>
+        <div class="font-mono text-[10px] space-y-1 text-slate-300" dir="ltr">
+            <div class="flex justify-between">
+                <span class="text-sky-400">EYE:</span>
+                <span id="tel-head">0.0, 0.0, 35 cm</span>
+            </div>
+            <div class="flex justify-between">
+                <span class="text-violet-400">GYRO:</span>
+                <span id="tel-imu">0 0 0 °/s</span>
+            </div>
+            <div class="flex justify-between border-t border-slate-700/60 pt-1">
+                <span class="text-emerald-400">FPS: <span id="tel-fps">60</span></span>
+                <span id="tel-mode" class="text-slate-400">MANUAL</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Bottom Control Drawer -->
+    <section id="control-drawer" class="fixed bottom-0 left-0 right-0 z-20 flex justify-center pointer-events-none">
+        <div id="drawer-card" class="glass-panel w-full max-w-lg rounded-t-3xl border-b-0 pointer-events-auto transition-transform duration-300 ease-out drawer-closed">
+            <button id="btn-toggle-drawer" class="w-full h-11 flex items-center justify-between px-5 text-xs font-medium text-slate-300 hover:text-white">
+                <div class="flex items-center gap-2">
+                    <span id="status-dot-cam" class="w-2 h-2 rounded-full bg-slate-600" title="סטטוס מצלמה"></span>
+                    <span id="status-dot-imu" class="w-2 h-2 rounded-full bg-slate-600" title="סטטוס חיישנים"></span>
+                    <span class="text-sky-200">הגדרות מעקב וכיול</span>
+                </div>
+                <div class="w-10 h-1 rounded-full bg-slate-600/80"></div>
+                <svg id="drawer-chevron" class="w-4 h-4 text-sky-400 transition-transform duration-300 rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+                </svg>
+            </button>
+
+            <div class="px-5 pb-6 pt-1 space-y-4 max-h-[70dvh] overflow-y-auto">
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1.5 font-medium">מצב מעקב</label>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button data-mode="fused" class="mode-btn py-2 px-2.5 rounded-xl text-xs font-medium border border-slate-700/70 bg-slate-900/70 text-slate-300 transition">משולב (מצלמה + ג'ירו)</button>
+                        <button data-mode="camera" class="mode-btn py-2 px-2.5 rounded-xl text-xs font-medium border border-slate-700/70 bg-slate-900/70 text-slate-300 transition">מצלמה בלבד</button>
+                        <button data-mode="imu" class="mode-btn py-2 px-2.5 rounded-xl text-xs font-medium border border-slate-700/70 bg-slate-900/70 text-slate-300 transition">ג'ירו בלבד</button>
+                        <button data-mode="manual" class="mode-btn py-2 px-2.5 rounded-xl text-xs font-medium border border-sky-400/60 bg-sky-500/20 text-sky-200 transition">מגע / עכבר</button>
+                    </div>
+                </div>
+
+                <!-- Calibration -->
+                <div class="space-y-3">
+                    <div class="text-[11px] text-slate-400 font-medium">כיול פיזיקלי</div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">רוחב אזור התצוגה (למדוד בסרגל)</span>
+                            <span id="val-screen" class="font-mono text-sky-400" dir="ltr">6.5 cm</span>
+                        </div>
+                        <input id="slider-screen" type="range" min="4" max="20" step="0.1" value="6.5" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">כיול מרחק</span>
+                            <span id="val-face" class="font-mono text-sky-400" dir="ltr">35 cm</span>
+                        </div>
+                        <input id="slider-face" type="range" min="10" max="20" step="0.1" value="14" class="w-full">
+                        <p class="text-[10px] text-slate-500 mt-1 leading-snug">החזק את הטלפון במרחק ידוע מהעיניים (למשל 40 ס״מ בסרגל) והזז עד שהמספר מראה את המרחק הזה.</p>
+                    </div>
+                </div>
+
+                <!-- Feel -->
+                <div class="space-y-3">
+                    <div class="text-[11px] text-slate-400 font-medium">תחושה</div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">הגזמת עומק</span>
+                            <span id="val-strength" class="font-mono text-sky-400">1.0x · מציאותי</span>
+                        </div>
+                        <input id="slider-strength" type="range" min="0.5" max="2.5" step="0.1" value="1.0" class="w-full">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300">תגובתיות ⇄ יציבות</span>
+                            <span id="val-smooth" class="font-mono text-sky-400">50%</span>
+                        </div>
+                        <input id="slider-smooth" type="range" min="0" max="1" step="0.05" value="0.5" class="w-full">
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <button id="btn-drawer-recenter" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-xs font-semibold text-sky-200 active:scale-95 transition">איפוס מרכז (עמוד מול המסך)</button>
+                    <button id="btn-drawer-restart" class="py-2.5 px-3.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-xs font-semibold text-sky-300 active:scale-95 transition">הפעל חיישנים</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script type="module">
+        import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+        // =========================================================================
+        // 1. PHYSICAL CONSTANTS
+        //    All tracking is done in centimetres, in the "screen frame":
+        //    origin = centre of the visible page, x = right, y = up, z = toward the viewer.
+        // =========================================================================
+        const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
+        const SCREEN_HEIGHT = 2.0;                        // world units of the screen height
+        const DEFAULT_DIST_CM = IS_TOUCH ? 35 : 60;       // typical viewing distance
+        const CAM_FOV_H_DEG = IS_TOUCH ? 72 : 65;         // typical front-camera horizontal FOV
+        const CAM_EDGE_OFFSET_CM = IS_TOUCH ? 1.2 : 1.0;  // camera sits this far beyond the top edge of the page
+        const CAM_CORRECTION_GAIN = 0.35;                 // how strongly each camera frame corrects the gyro estimate
+        const IMU_LEAK_TAU = 3.0;                         // s, gyro-only drift back to centre
+        const FACE_LOST_GRACE = 1.0;                      // s
+        const GYRO_DEADBAND = 0.006;                      // rad/s, ignores sensor noise at rest
+
+        function loadNum(key, def) {
+            try { const v = parseFloat(localStorage.getItem(key)); return Number.isFinite(v) ? v : def; }
+            catch { return def; }
+        }
+        function saveNum(key, v) { try { localStorage.setItem(key, String(v)); } catch {} }
+
+        const state = {
+            mode: 'manual',
+            activeScene: 'depth',
+            exaggeration: 1.0,
+            stability: 0.5,
+
+            pxPerCm: loadNum('parallax.pxPerCm', IS_TOUCH ? 62 : 38),
+            faceWidthCm: loadNum('parallax.faceWidthCm', 14),
+
+            eyeCm: { x: 0, y: 0, z: DEFAULT_DIST_CM },  // best estimate of the eye, cm
+            eye: { x: 0, y: 0, z: 3 },                   // same, in world units
+            calib: { x: 0, y: 0 },                       // recenter correction, cm
+
+            camActive: false,
+            camFaceFound: false,
+            camLastSeen: -1e9,
+            camMeas: { x: 0, y: 0, z: DEFAULT_DIST_CM },
+            camNewMeas: false,
+            camBox: null,
+            camEyesPx: null,
+
+            imuActive: false,
+            gyro: { x: 0, y: 0, z: 0 },                  // rad/s, screen frame
+
+            manualTarget: { x: 0, y: 0 },
+            isDragging: false,
+            lastPointer: { x: 0, y: 0 },
+
+            fps: 60,
+            frameCount: 0,
+            lastFpsTime: performance.now(),
+            lastFrameTime: performance.now()
+        };
+
+        const dom = {
+            container: document.getElementById('webgl-container'),
+            ctaContainer: document.getElementById('cta-container'),
+            btnStartSensors: document.getElementById('btn-start-sensors'),
+            btnDrawerRestart: document.getElementById('btn-drawer-restart'),
+            btnSceneDepth: document.getElementById('btn-scene-depth'),
+            btnSceneUi: document.getElementById('btn-scene-ui'),
+            btnQuickRecenter: document.getElementById('btn-quick-recenter'),
+            btnDrawerRecenter: document.getElementById('btn-drawer-recenter'),
+            btnTogglePip: document.getElementById('btn-toggle-pip'),
+            pipWidget: document.getElementById('pip-widget'),
+            pipStatusBadge: document.getElementById('pip-status-badge'),
+            video: document.getElementById('webcam-video'),
+            debugCanvas: document.getElementById('debug-overlay'),
+            btnToggleDrawer: document.getElementById('btn-toggle-drawer'),
+            drawerCard: document.getElementById('drawer-card'),
+            drawerChevron: document.getElementById('drawer-chevron'),
+            statusDotCam: document.getElementById('status-dot-cam'),
+            statusDotImu: document.getElementById('status-dot-imu'),
+            telHead: document.getElementById('tel-head'),
+            telImu: document.getElementById('tel-imu'),
+            telFps: document.getElementById('tel-fps'),
+            telMode: document.getElementById('tel-mode'),
+            sliderScreen: document.getElementById('slider-screen'),
+            valScreen: document.getElementById('val-screen'),
+            sliderFace: document.getElementById('slider-face'),
+            valFace: document.getElementById('val-face'),
+            sliderStrength: document.getElementById('slider-strength'),
+            valStrength: document.getElementById('val-strength'),
+            sliderSmooth: document.getElementById('slider-smooth'),
+            valSmooth: document.getElementById('val-smooth'),
+            modeBtns: document.querySelectorAll('.mode-btn'),
+            toastBox: document.getElementById('toast-box'),
+            toastText: document.getElementById('toast-text')
+        };
+
+        let toastTimer = null;
+        function showToast(msg, duration = 3000) {
+            dom.toastText.textContent = msg;
+            dom.toastBox.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => dom.toastBox.classList.add('opacity-0'), duration);
+        }
+
+        // =========================================================================
+        // 2. SCREEN GEOMETRY (physical)
+        // =========================================================================
+        function screenCm() {
+            return { w: window.innerWidth / state.pxPerCm, h: window.innerHeight / state.pxPerCm };
+        }
+
+        function screenAngleRad() {
+            let deg = 0;
+            if (screen.orientation && typeof screen.orientation.angle === 'number') deg = screen.orientation.angle;
+            else if (typeof window.orientation === 'number') deg = window.orientation;
+            return deg * Math.PI / 180;
+        }
+
+        // Rotates a vector from the device's own (portrait) frame into the current screen frame.
+        function devToScreen(x, y, a) {
+            const c = Math.cos(a), s = Math.sin(a);
+            return { x: x * c - y * s, y: x * s + y * c };
+        }
+
+        // Where the front camera is, relative to the centre of the page, in cm.
+        function cameraPosCm() {
+            const { w, h } = screenCm();
+            const halfLong = IS_TOUCH ? Math.max(w, h) / 2 : h / 2;
+            return devToScreen(0, halfLong + CAM_EDGE_OFFSET_CM, IS_TOUCH ? screenAngleRad() : 0);
+        }
+
+        // =========================================================================
+        // 3. ONE EURO FILTER (adaptive smoothing: steady when still, fast when moving)
+        // =========================================================================
+        class LowPass {
+            constructor() { this.y = null; }
+            filter(x, a) { this.y = this.y === null ? x : this.y + a * (x - this.y); return this.y; }
+            reset() { this.y = null; }
+        }
+
+        class OneEuro {
+            constructor(minCutoff, beta, dCutoff = 1.0) {
+                this.minCutoff = minCutoff;
+                this.beta = beta;
+                this.dCutoff = dCutoff;
+                this.x = new LowPass();
+                this.dx = new LowPass();
+                this.tPrev = null;
+            }
+            static alpha(cutoff, dt) {
+                const tau = 1 / (2 * Math.PI * cutoff);
+                return 1 / (1 + tau / dt);
+            }
+            filter(value, t) {
+                if (this.tPrev === null || this.x.y === null) {
+                    this.tPrev = t;
+                    this.dx.filter(0, 1);
+                    return this.x.filter(value, 1);
+                }
+                const dt = Math.max(1e-3, t - this.tPrev);
+                this.tPrev = t;
+                const speed = this.dx.filter((value - this.x.y) / dt, OneEuro.alpha(this.dCutoff, dt));
+                const cutoff = this.minCutoff + this.beta * Math.abs(speed);
+                return this.x.filter(value, OneEuro.alpha(cutoff, dt));
+            }
+            reset() { this.x.reset(); this.dx.reset(); this.tPrev = null; }
+        }
+
+        const filters = {
+            x: new OneEuro(1.0, 0.3),
+            y: new OneEuro(1.0, 0.3),
+            z: new OneEuro(0.5, 0.15)
+        };
+        function resetFilters() { filters.x.reset(); filters.y.reset(); filters.z.reset(); }
+
+        function applyStability() {
+            const mc = THREE.MathUtils.lerp(3.0, 0.3, state.stability);
+            filters.x.minCutoff = mc;
+            filters.y.minCutoff = mc;
+            filters.z.minCutoff = mc * 0.5;
+        }
+        applyStability();
+
+        // =========================================================================
+        // 4. THREE.JS SETUP & OFF-AXIS PROJECTION
+        // =========================================================================
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x04070f, 1);
+        dom.container.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        // Linear fog that starts at the screen plane, so it behaves the same at any viewing distance
+        scene.fog = new THREE.Fog(0x04070f, 3, 12);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 60);
+
+        let screenWidth = SCREEN_HEIGHT * (window.innerWidth / window.innerHeight);
+
+        function updateOffAxisCamera(ex, ey, ez) {
+            const near = 0.05;
+            const far = 80.0;
+            const safeZ = Math.max(0.8, ez);
+            const halfW = screenWidth * 0.5;
+            const halfH = SCREEN_HEIGHT * 0.5;
+
+            const left   = (-halfW - ex) * (near / safeZ);
+            const right  = ( halfW - ex) * (near / safeZ);
+            const bottom = (-halfH - ey) * (near / safeZ);
+            const top    = ( halfH - ey) * (near / safeZ);
+
+            camera.projectionMatrix.makePerspective(left, right, top, bottom, near, far);
+            camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+            camera.position.set(ex, ey, safeZ);
+            camera.quaternion.identity();
+            camera.updateMatrixWorld();
+
+            scene.fog.near = safeZ;
+            scene.fog.far = safeZ + 9;
+        }
+
+        const ambientLight = new THREE.AmbientLight(0x88ccff, 0.7);
+        scene.add(ambientLight);
+        const pointLight1 = new THREE.PointLight(0x38bdf8, 3.5, 14);
+        pointLight1.position.set(1.5, 1.5, 1.5);
+        scene.add(pointLight1);
+        const pointLight2 = new THREE.PointLight(0xa855f7, 2.8, 14);
+        pointLight2.position.set(-1.5, -1.2, -2.5);
+        scene.add(pointLight2);
+
+        // =========================================================================
+        // 5. SCENE A: DEPTH CHAMBER
+        // =========================================================================
+        const depthGroup = new THREE.Group();
+        scene.add(depthGroup);
+        let depthGridLines = null;
+
+        function buildDepthChamber() {
+            if (depthGridLines) {
+                depthGroup.remove(depthGridLines);
+                depthGridLines.geometry.dispose();
+                depthGridLines.material.dispose();
+            }
+            const w = screenWidth, h = SCREEN_HEIGHT;
+            const hw = w * 0.5, hh = h * 0.5;
+            const depth = 6.0;
+            const positions = [], colors = [];
+            const cNear = new THREE.Color(0x38bdf8);
+            const cFar = new THREE.Color(0x1e1b4b);
+
+            const addLine = (x1, y1, z1, x2, y2, z2) => {
+                positions.push(x1, y1, z1, x2, y2, z2);
+                const c1 = cNear.clone().lerp(cFar, Math.min(1, Math.abs(z1) / depth));
+                const c2 = cNear.clone().lerp(cFar, Math.min(1, Math.abs(z2) / depth));
+                colors.push(c1.r, c1.g, c1.b, c2.r, c2.g, c2.b);
+            };
+
+            const zSteps = 12;
+            for (let i = 0; i <= zSteps; i++) {
+                const z = -(i / zSteps) * depth;
+                addLine(-hw, -hh, z,  hw, -hh, z);
+                addLine( hw, -hh, z,  hw,  hh, z);
+                addLine( hw,  hh, z, -hw,  hh, z);
+                addLine(-hw,  hh, z, -hw, -hh, z);
+            }
+            const xDivs = 6;
+            for (let i = 0; i <= xDivs; i++) {
+                const x = -hw + (i / xDivs) * w;
+                addLine(x, -hh, 0, x, -hh, -depth);
+                addLine(x,  hh, 0, x,  hh, -depth);
+            }
+            const yDivs = 6;
+            for (let i = 1; i < yDivs; i++) {
+                const y = -hh + (i / yDivs) * h;
+                addLine(-hw, y, 0, -hw, y, -depth);
+                addLine( hw, y, 0,  hw, y, -depth);
+            }
+            for (let i = 1; i < xDivs; i++) {
+                const x = -hw + (i / xDivs) * w;
+                addLine(x, -hh, -depth, x, hh, -depth);
+            }
+            for (let i = 1; i < yDivs; i++) {
+                const y = -hh + (i / yDivs) * h;
+                addLine(-hw, y, -depth, hw, y, -depth);
+            }
+
+            const geom = new THREE.BufferGeometry();
+            geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75 });
+            depthGridLines = new THREE.LineSegments(geom, mat);
+            depthGroup.add(depthGridLines);
+        }
+        buildDepthChamber();
+
+        const polyGroup = new THREE.Group();
+        polyGroup.position.set(0, 0, -2.0);
+        depthGroup.add(polyGroup);
+
+        const icoMesh = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(0.42, 0),
+            new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.8, flatShading: true })
+        );
+        polyGroup.add(icoMesh);
+        const icoWire = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(0.52, 0),
+            new THREE.MeshBasicMaterial({ color: 0x7dd3fc, wireframe: true, transparent: true, opacity: 0.65 })
+        );
+        polyGroup.add(icoWire);
+
+        const depthRings = [];
+        [
+            { z: -4.2, r: 0.55, color: 0x6366f1 },
+            { z: -3.0, r: 0.45, color: 0x8b5cf6 },
+            { z: -1.1, r: 0.35, color: 0x38bdf8 },
+            { z: 0.32, r: 0.24, color: 0x22d3ee, popOut: true }   // in front of the screen plane
+        ].forEach((cfg) => {
+            const ring = new THREE.Mesh(
+                new THREE.TorusGeometry(cfg.r, cfg.popOut ? 0.012 : 0.015, 16, 64),
+                new THREE.MeshStandardMaterial({ color: cfg.color, emissive: cfg.color, emissiveIntensity: cfg.popOut ? 1.1 : 0.7, roughness: 0.2, metalness: 0.5 })
+            );
+            ring.position.set(0, 0, cfg.z);
+            ring.userData = { baseZ: cfg.z, popOut: !!cfg.popOut };
+            depthGroup.add(ring);
+            depthRings.push(ring);
+        });
+
+        const particleCount = 140;
+        const pPositions = new Float32Array(particleCount * 3);
+        for (let i = 0; i < particleCount; i++) {
+            pPositions[i * 3]     = (Math.random() - 0.5) * 2.4;
+            pPositions[i * 3 + 1] = (Math.random() - 0.5) * 2.2;
+            pPositions[i * 3 + 2] = -Math.random() * 5.5 + 0.2;
+        }
+        const pGeom = new THREE.BufferGeometry();
+        pGeom.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+        const particles = new THREE.Points(pGeom, new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.025, transparent: true, opacity: 0.7 }));
+        depthGroup.add(particles);
+
+        // =========================================================================
+        // 6. SCENE B: SPATIAL UI CARDS
+        // =========================================================================
+        const spatialGroup = new THREE.Group();
+        spatialGroup.visible = false;
+        scene.add(spatialGroup);
+
+        const bgGrid = new THREE.GridHelper(8, 16, 0x38bdf8, 0x1e293b);
+        bgGrid.rotation.x = Math.PI / 2;
+        bgGrid.position.z = -3.8;
+        spatialGroup.add(bgGrid);
+
+        function createSpatialCard(width, height, x, y, z, drawFn) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = Math.round(512 * (height / width));
+            const ctx = canvas.getContext('2d');
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            const mesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(width, height),
+                new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.96, side: THREE.DoubleSide })
+            );
+            mesh.position.set(x, y, z);
+            const border = new THREE.LineSegments(
+                new THREE.EdgesGeometry(new THREE.PlaneGeometry(width, height)),
+                new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+            );
+            mesh.add(border);
+            spatialGroup.add(mesh);
+            return { mesh, canvas, ctx, texture, drawFn };
+        }
+
+        function drawCardBg(ctx, w, h, accent) {
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = 'rgba(10, 18, 34, 0.82)';
+            ctx.beginPath();
+            ctx.roundRect(4, 4, w - 8, h - 8, 28);
+            ctx.fill();
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+        }
+
+        const cardClock = createSpatialCard(0.76, 0.36, 0, 0.42, -0.25, (ctx, w, h) => {
+            drawCardBg(ctx, w, h, 'rgba(56, 189, 248, 0.7)');
+            const timeStr = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            ctx.direction = 'ltr';
+            ctx.fillStyle = '#e0f2fe';
+            ctx.font = 'bold 74px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(timeStr, w / 2, h * 0.55);
+            ctx.direction = 'rtl';
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '500 24px "Heebo", sans-serif';
+            ctx.fillText(`מערכת מרחבית פעילה • ${state.fps} FPS`, w / 2, h * 0.82);
+        });
+
+        const cardWave = createSpatialCard(0.84, 0.42, -0.18, -0.08, -0.95, (ctx, w, h, t) => {
+            drawCardBg(ctx, w, h, 'rgba(168, 85, 247, 0.7)');
+            ctx.direction = 'rtl';
+            ctx.fillStyle = '#d8b4fe';
+            ctx.font = 'bold 26px "Heebo", sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('ניתוח תנועה וגל קול', w - 32, 48);
+            ctx.strokeStyle = '#c084fc';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            for (let i = 0; i < 40; i++) {
+                const px = 32 + (i / 39) * (w - 64);
+                const py = h * 0.62 + Math.sin(i * 0.45 + t * 4.0) * 32 * Math.sin((i / 39) * Math.PI);
+                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        });
+
+        const cardCompass = createSpatialCard(0.68, 0.48, 0.28, -0.18, -1.65, (ctx, w, h) => {
+            drawCardBg(ctx, w, h, 'rgba(34, 211, 238, 0.7)');
+            ctx.direction = 'rtl';
+            ctx.fillStyle = '#67e8f9';
+            ctx.font = 'bold 26px "Heebo", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('מצפן וזווית מבט', w / 2, 48);
+            const cx = w / 2, cy = h * 0.6, r = 75;
+            ctx.strokeStyle = 'rgba(103, 232, 249, 0.4)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+            const angle = -Math.PI / 2 + Math.atan2(state.eyeCm.x, state.eyeCm.z) * 2;
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(angle) * (r - 12), cy + Math.sin(angle) * (r - 12));
+            ctx.stroke();
+            ctx.direction = 'ltr';
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 22px "JetBrains Mono", monospace';
+            ctx.fillText(`X:${state.eyeCm.x.toFixed(1)} Y:${state.eyeCm.y.toFixed(1)} cm`, w / 2, h - 22);
+        });
+
+        const cardNav = createSpatialCard(1.05, 0.34, 0, -0.62, -2.4, (ctx, w, h) => {
+            drawCardBg(ctx, w, h, 'rgba(99, 102, 241, 0.65)');
+            ctx.direction = 'rtl';
+            const labels = ['מפות', 'מדיה', 'חיישנים', 'הגדרות'];
+            const boxW = (w - 80) / 4;
+            labels.forEach((lbl, idx) => {
+                const bx = 25 + idx * (boxW + 10);
+                ctx.fillStyle = idx === 2 ? 'rgba(56, 189, 248, 0.3)' : 'rgba(30, 41, 59, 0.8)';
+                ctx.beginPath();
+                ctx.roundRect(bx, 28, boxW, h - 56, 16);
+                ctx.fill();
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = 'bold 24px "Heebo", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(lbl, bx + boxW / 2, h / 2 + 8);
+            });
+        });
+
+        const spatialCards = [cardClock, cardWave, cardCompass, cardNav];
+
+        // =========================================================================
+        // 7. FRONT CAMERA → EYE POSITION IN CM
+        // =========================================================================
+        let faceDetector = null;
+        let camStream = null;
+        let camStarting = false;
+        let lastVideoTime = -1;
+
+        async function createDetector(vision, fileset, delegate) {
+            return vision.FaceDetector.createFromOptions(fileset, {
+                baseOptions: {
+                    modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
+                    delegate
+                },
+                runningMode: 'VIDEO'
+            });
+        }
+
+        async function initCameraAndMediaPipe() {
+            if (camStream || camStarting) return;   // never open a second stream
+            camStarting = true;
+            dom.pipStatusBadge.textContent = 'טוען מצלמה...';
+            try {
+                if (!window.isSecureContext || !navigator.mediaDevices) {
+                    throw Object.assign(new Error('insecure'), { insecure: true });
+                }
+                camStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                dom.video.srcObject = camStream;
+                await dom.video.play();
+
+                dom.pipStatusBadge.textContent = 'טוען AI...';
+                const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+                const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+                try { faceDetector = await createDetector(vision, fileset, 'GPU'); }
+                catch { faceDetector = await createDetector(vision, fileset, 'CPU'); }
+
+                state.camActive = true;
+                dom.statusDotCam.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+                dom.pipStatusBadge.textContent = 'פעיל';
+                dom.pipStatusBadge.className = 'absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-emerald-950/90 text-[9px] font-mono text-emerald-300 border border-emerald-400/40';
+                showToast('מעקב פנים הופעל. עמוד מול מרכז המסך ולחץ "איפוס מרכז"', 4000);
+            } catch (err) {
+                console.warn('Camera / MediaPipe error:', err);
+                if (camStream) { camStream.getTracks().forEach((tr) => tr.stop()); camStream = null; }
+                state.camActive = false;
+                dom.statusDotCam.className = 'w-2 h-2 rounded-full bg-rose-500';
+                dom.pipStatusBadge.textContent = 'לא זמין';
+                showToast(err && err.insecure
+                    ? 'המצלמה דורשת כתובת HTTPS. פתח את הקובץ מאתר מאובטח.'
+                    : 'לא ניתן להפעיל מצלמה (בדוק הרשאות).', 4500);
+            } finally {
+                camStarting = false;
+                autoSelectBestMode();
+            }
+        }
+
+        function processVideoFrame(nowMs) {
+            if (!state.camActive || !faceDetector || dom.video.readyState < 2) return;
+            if (dom.video.currentTime === lastVideoTime) return;   // only new camera frames
+            lastVideoTime = dom.video.currentTime;
+
+            const vw = dom.video.videoWidth, vh = dom.video.videoHeight;
+            if (!vw || !vh) return;
+
+            let result;
+            try { result = faceDetector.detectForVideo(dom.video, nowMs); }
+            catch { return; }
+
+            const det = result.detections && result.detections[0];
+            if (!det) {
+                state.camFaceFound = false;
+                state.camBox = null;
+                state.camEyesPx = null;
+                drawDebugOverlay(vw, vh);
+                return;
+            }
+
+            const box = det.boundingBox;
+            const kp = det.keypoints;
+            let mx, my;
+            if (kp && kp.length >= 2) {
+                // keypoints 0 and 1 are the two eyes: track the point between them
+                mx = (kp[0].x + kp[1].x) * 0.5 * vw;
+                my = (kp[0].y + kp[1].y) * 0.5 * vh;
+                state.camEyesPx = [{ x: kp[0].x * vw, y: kp[0].y * vh }, { x: kp[1].x * vw, y: kp[1].y * vh }];
+            } else {
+                mx = box.originX + box.width * 0.5;
+                my = box.originY + box.height * 0.38;
+                state.camEyesPx = null;
+            }
+
+            // Pinhole camera model
+            const cmPerPx = state.faceWidthCm / box.width;                               // scale at the face's depth
+            const fPx = (vw * 0.5) / Math.tan(THREE.MathUtils.degToRad(CAM_FOV_H_DEG) * 0.5); // focal length in pixels
+            const zRaw = THREE.MathUtils.clamp(fPx * cmPerPx, 12, 150);
+            const cam = cameraPosCm();
+            const xRaw = cam.x + (vw * 0.5 - mx) * cmPerPx + state.calib.x;   // raw image is un-mirrored
+            const yRaw = cam.y + (vh * 0.5 - my) * cmPerPx + state.calib.y;
+
+            const t = nowMs / 1000;
+            if (t - state.camLastSeen > 0.5) resetFilters();   // face came back: don't smooth across the gap
+
+            state.camMeas.x = filters.x.filter(xRaw, t);
+            state.camMeas.y = filters.y.filter(yRaw, t);
+            state.camMeas.z = filters.z.filter(zRaw, t);
+            state.camFaceFound = true;
+            state.camLastSeen = t;
+            state.camNewMeas = true;
+            state.camBox = box;
+
+            drawDebugOverlay(vw, vh);
+        }
+
+        function drawDebugOverlay(vw, vh) {
+            if (dom.pipWidget.classList.contains('hidden')) return;
+            const canvas = dom.debugCanvas;
+            if (canvas.width !== vw || canvas.height !== vh) { canvas.width = vw; canvas.height = vh; }
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, vw, vh);
+            if (!state.camBox) return;
+            const b = state.camBox;
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(vw - (b.originX + b.width), b.originY, b.width, b.height);
+            if (state.camEyesPx) {
+                ctx.fillStyle = '#22d3ee';
+                state.camEyesPx.forEach((p) => {
+                    ctx.beginPath();
+                    ctx.arc(vw - p.x, p.y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+        }
+
+        // =========================================================================
+        // 8. GYROSCOPE (rotation rate)
+        // =========================================================================
+        let imuListening = false;
+
+        function onMotion(ev) {
+            const rr = ev.rotationRate;
+            if (!rr || (rr.alpha == null && rr.beta == null && rr.gamma == null)) return;
+            const d2r = Math.PI / 180;
+            // Device frame: beta = about x (right), gamma = about y (up), alpha = about z (out of screen)
+            const s = devToScreen((rr.beta || 0) * d2r, (rr.gamma || 0) * d2r, screenAngleRad());
+            const dz = (rr.alpha || 0) * d2r;
+            state.gyro.x = Math.abs(s.x) < GYRO_DEADBAND ? 0 : s.x;
+            state.gyro.y = Math.abs(s.y) < GYRO_DEADBAND ? 0 : s.y;
+            state.gyro.z = Math.abs(dz) < GYRO_DEADBAND ? 0 : dz;
+            if (!state.imuActive) {
+                state.imuActive = true;
+                dom.statusDotImu.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+                autoSelectBestMode();
+            }
+        }
+
+        async function initIMU() {
+            if (imuListening) return;
+            try {
+                // iOS: must be called directly inside the tap
+                if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+                    const permission = await DeviceMotionEvent.requestPermission();
+                    if (permission !== 'granted') throw new Error('motion permission denied');
+                }
+                window.addEventListener('devicemotion', onMotion, true);
+                imuListening = true;
+                setTimeout(() => {
+                    if (!state.imuActive) dom.statusDotImu.className = 'w-2 h-2 rounded-full bg-amber-500';
+                }, 1500);
+            } catch (err) {
+                console.warn('IMU error:', err);
+                dom.statusDotImu.className = 'w-2 h-2 rounded-full bg-amber-500';
+            }
+        }
+
+        function autoSelectBestMode() {
+            if (state.camActive && state.imuActive) setMode('fused');
+            else if (state.camActive) setMode('camera');
+            else if (state.imuActive) setMode('imu');
+        }
+
+        // =========================================================================
+        // 9. EYE ESTIMATION (complementary filter)
+        // =========================================================================
+
+        // Head assumed still in the world; the phone turns by ω → in the phone's frame the eye moves by -ω × e
+        function propagateWithGyro(dt) {
+            const w = state.gyro, e = state.eyeCm;
+            const cx = w.y * e.z - w.z * e.y;
+            const cy = w.z * e.x - w.x * e.z;
+            const cz = w.x * e.y - w.y * e.x;
+            e.x -= cx * dt;
+            e.y -= cy * dt;
+            e.z -= cz * dt;
+        }
+
+        function pullToward(target, dt, tau) {
+            const k = 1 - Math.exp(-dt / tau);   // frame-rate independent
+            const e = state.eyeCm;
+            e.x += (target.x - e.x) * k;
+            e.y += (target.y - e.y) * k;
+            e.z += (target.z - e.z) * k;
+        }
+
+        function neutralEye() {
+            return { x: 0, y: 0, z: state.camActive && state.camLastSeen > 0 ? state.camMeas.z : DEFAULT_DIST_CM };
+        }
+
+        function updateEyeEstimate(dt, t) {
+            const e = state.eyeCm;
+            const faceFresh = state.camActive && state.camFaceFound && (t - state.camLastSeen) < FACE_LOST_GRACE;
+
+            if (state.mode === 'fused') {
+                if (state.imuActive) propagateWithGyro(dt);           // fast: reacts instantly to phone rotation
+                if (state.camNewMeas) {                                // slow but absolute: removes drift
+                    e.x += (state.camMeas.x - e.x) * CAM_CORRECTION_GAIN;
+                    e.y += (state.camMeas.y - e.y) * CAM_CORRECTION_GAIN;
+                    e.z += (state.camMeas.z - e.z) * CAM_CORRECTION_GAIN;
+                } else if (!faceFresh) {
+                    pullToward(neutralEye(), dt, IMU_LEAK_TAU);
+                }
+            } else if (state.mode === 'camera') {
+                if (state.camNewMeas) { e.x = state.camMeas.x; e.y = state.camMeas.y; e.z = state.camMeas.z; }
+            } else if (state.mode === 'imu') {
+                propagateWithGyro(dt);
+                pullToward(neutralEye(), dt, IMU_LEAK_TAU);
+            } else {
+                const { w, h } = screenCm();
+                pullToward({ x: state.manualTarget.x * w * 0.7, y: state.manualTarget.y * h * 0.7, z: DEFAULT_DIST_CM }, dt, 0.08);
+            }
+            state.camNewMeas = false;
+            e.z = THREE.MathUtils.clamp(e.z, 12, 150);
+        }
+
+        function recenterZero() {
+            const t = performance.now() / 1000;
+            const usesCam = state.mode === 'camera' || state.mode === 'fused';
+            if (usesCam && state.camFaceFound && t - state.camLastSeen < 0.5) {
+                // Assume the user is now straight in front of the screen centre
+                state.calib.x -= state.camMeas.x;
+                state.calib.y -= state.camMeas.y;
+                resetFilters();
+                state.camMeas.x = 0;
+                state.camMeas.y = 0;
+                state.eyeCm.x = 0;
+                state.eyeCm.y = 0;
+                showToast('המרכז כויל: המיקום הנוכחי הוא עכשיו "מול המסך"', 2200);
+            } else {
+                const n = neutralEye();
+                state.eyeCm.x = n.x; state.eyeCm.y = n.y; state.eyeCm.z = n.z;
+                state.manualTarget.x = 0;
+                state.manualTarget.y = 0;
+                showToast(usesCam ? 'לא זוהו פנים. המבט אופס למרכז' : 'מרכז המבט אופס', 1800);
+            }
+        }
+
+        // =========================================================================
+        // 10. MANUAL POINTER / TOUCH
+        // =========================================================================
+        const canvasEl = renderer.domElement;
+        canvasEl.addEventListener('pointerdown', (e) => {
+            if (state.mode !== 'manual') return;
+            state.isDragging = true;
+            state.lastPointer.x = e.clientX;
+            state.lastPointer.y = e.clientY;
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (state.mode !== 'manual') return;
+            if (e.pointerType === 'mouse' && !state.isDragging) {
+                state.manualTarget.x = (e.clientX / window.innerWidth - 0.5) * 2.0;
+                state.manualTarget.y = -(e.clientY / window.innerHeight - 0.5) * 2.0;
+            } else if (state.isDragging) {
+                const dx = (e.clientX - state.lastPointer.x) / (window.innerWidth * 0.4);
+                const dy = -(e.clientY - state.lastPointer.y) / (window.innerHeight * 0.4);
+                state.manualTarget.x = THREE.MathUtils.clamp(state.manualTarget.x + dx, -1.2, 1.2);
+                state.manualTarget.y = THREE.MathUtils.clamp(state.manualTarget.y + dy, -1.2, 1.2);
+                state.lastPointer.x = e.clientX;
+                state.lastPointer.y = e.clientY;
+            }
+        });
+        window.addEventListener('pointerup', () => { state.isDragging = false; });
+        window.addEventListener('pointercancel', () => { state.isDragging = false; });
+
+        // =========================================================================
+        // 11. UI CONTROLS
+        // =========================================================================
+        function setMode(newMode) {
+            state.mode = newMode;
+            dom.telMode.textContent = newMode.toUpperCase();
+            dom.modeBtns.forEach((btn) => {
+                btn.className = btn.dataset.mode === newMode
+                    ? 'mode-btn py-2 px-2.5 rounded-xl text-xs font-medium border border-sky-400/60 bg-sky-500/20 text-sky-200 transition'
+                    : 'mode-btn py-2 px-2.5 rounded-xl text-xs font-medium border border-slate-700/70 bg-slate-900/70 text-slate-300 transition';
+            });
+            if (newMode === 'camera' || newMode === 'fused') {
+                if (state.camLastSeen > 0) Object.assign(state.eyeCm, state.camMeas);
+            }
+        }
+
+        function handleStartAll() {
+            dom.ctaContainer.classList.add('opacity-0', 'pointer-events-none', '-translate-y-4');
+            dom.pipWidget.classList.remove('hidden');
+            // initIMU first, synchronously inside the tap (required on iOS)
+            return Promise.all([initIMU(), initCameraAndMediaPipe()]);
+        }
+
+        dom.btnStartSensors.addEventListener('click', handleStartAll);
+        dom.btnDrawerRestart.addEventListener('click', handleStartAll);
+        dom.btnQuickRecenter.addEventListener('click', recenterZero);
+        dom.btnDrawerRecenter.addEventListener('click', recenterZero);
+        dom.btnTogglePip.addEventListener('click', () => dom.pipWidget.classList.toggle('hidden'));
+
+        let drawerOpen = false;
+        dom.btnToggleDrawer.addEventListener('click', () => {
+            drawerOpen = !drawerOpen;
+            dom.drawerCard.classList.toggle('drawer-open', drawerOpen);
+            dom.drawerCard.classList.toggle('drawer-closed', !drawerOpen);
+            dom.drawerChevron.classList.toggle('rotate-180', !drawerOpen);
+        });
+
+        const SCENE_ON = 'px-2.5 py-1 text-xs font-medium rounded-lg bg-sky-500/25 text-sky-300 border border-sky-400/40 transition';
+        const SCENE_OFF = 'px-2.5 py-1 text-xs font-medium rounded-lg text-slate-400 hover:text-slate-200 border border-transparent transition';
+        dom.btnSceneDepth.addEventListener('click', () => {
+            state.activeScene = 'depth';
+            depthGroup.visible = true;
+            spatialGroup.visible = false;
+            dom.btnSceneDepth.className = SCENE_ON;
+            dom.btnSceneUi.className = SCENE_OFF;
+        });
+        dom.btnSceneUi.addEventListener('click', () => {
+            state.activeScene = 'ui';
+            depthGroup.visible = false;
+            spatialGroup.visible = true;
+            dom.btnSceneUi.className = SCENE_ON;
+            dom.btnSceneDepth.className = SCENE_OFF;
+        });
+
+        dom.modeBtns.forEach((btn) => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+
+        // Screen width calibration
+        if (!IS_TOUCH) { dom.sliderScreen.min = '15'; dom.sliderScreen.max = '80'; }
+        function refreshScreenSlider() {
+            const wCm = window.innerWidth / state.pxPerCm;
+            dom.sliderScreen.value = wCm.toFixed(1);
+            dom.valScreen.textContent = `${wCm.toFixed(1)} cm`;
+        }
+        refreshScreenSlider();
+        dom.sliderScreen.addEventListener('input', (e) => {
+            const wCm = parseFloat(e.target.value);
+            state.pxPerCm = window.innerWidth / wCm;
+            saveNum('parallax.pxPerCm', state.pxPerCm);
+            dom.valScreen.textContent = `${wCm.toFixed(1)} cm`;
+        });
+
+        // Distance calibration (face size)
+        dom.sliderFace.value = state.faceWidthCm.toFixed(1);
+        dom.sliderFace.addEventListener('input', (e) => {
+            state.faceWidthCm = parseFloat(e.target.value);
+            saveNum('parallax.faceWidthCm', state.faceWidthCm);
+            resetFilters();
+        });
+
+        dom.sliderStrength.addEventListener('input', (e) => {
+            state.exaggeration = parseFloat(e.target.value);
+            dom.valStrength.textContent = Math.abs(state.exaggeration - 1) < 0.05
+                ? '1.0x · מציאותי'
+                : `${state.exaggeration.toFixed(1)}x`;
+        });
+        dom.sliderSmooth.addEventListener('input', (e) => {
+            state.stability = parseFloat(e.target.value);
+            dom.valSmooth.textContent = `${Math.round(state.stability * 100)}%`;
+            applyStability();
+        });
+
+        let lastAngle = screenAngleRad();
+        function handleResize() {
+            const w = window.innerWidth, h = window.innerHeight;
+            screenWidth = SCREEN_HEIGHT * (w / h);
+            renderer.setSize(w, h);
+            buildDepthChamber();
+            refreshScreenSlider();
+            const a = screenAngleRad();
+            if (a !== lastAngle) {           // orientation changed: the old centre calibration no longer applies
+                lastAngle = a;
+                state.calib.x = 0;
+                state.calib.y = 0;
+                resetFilters();
+            }
+        }
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', () => setTimeout(handleResize, 150));
+
+        // =========================================================================
+        // 12. MAIN LOOP
+        // =========================================================================
+        let lastUiRedraw = 0;
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = THREE.MathUtils.clamp((now - state.lastFrameTime) / 1000, 0.001, 0.05);
+            state.lastFrameTime = now;
+            const t = now * 0.001;
+
+            processVideoFrame(now);
+            updateEyeEstimate(dt, t);
+
+            // cm → world units: the screen is SCREEN_HEIGHT units tall
+            const k = SCREEN_HEIGHT / screenCm().h;
+            const e = state.eyeCm;
+            state.eye.x = THREE.MathUtils.clamp(e.x * k * state.exaggeration, -screenWidth * 3, screenWidth * 3);
+            state.eye.y = THREE.MathUtils.clamp(e.y * k * state.exaggeration, -SCREEN_HEIGHT * 3, SCREEN_HEIGHT * 3);
+            state.eye.z = e.z * k;
+            updateOffAxisCamera(state.eye.x, state.eye.y, state.eye.z);
+
+            if (state.activeScene === 'depth') {
+                icoMesh.rotation.x = t * 0.45;
+                icoMesh.rotation.y = t * 0.65;
+                icoWire.rotation.x = -t * 0.3;
+                icoWire.rotation.y = -t * 0.4;
+                depthRings.forEach((ring, idx) => {
+                    ring.rotation.z = t * (idx % 2 === 0 ? 0.35 : -0.35);
+                    if (ring.userData.popOut) ring.position.z = ring.userData.baseZ + Math.sin(t * 2.2) * 0.04;
+                });
+                particles.rotation.z = t * 0.05;
+            } else if (now - lastUiRedraw > 66) {
+                lastUiRedraw = now;
+                spatialCards.forEach((card) => {
+                    card.drawFn(card.ctx, card.canvas.width, card.canvas.height, t);
+                    card.texture.needsUpdate = true;
+                });
+            }
+
+            renderer.render(scene, camera);
+
+            state.frameCount++;
+            if (now - state.lastFpsTime >= 500) {
+                state.fps = Math.round((state.frameCount * 1000) / (now - state.lastFpsTime));
+                state.frameCount = 0;
+                state.lastFpsTime = now;
+                dom.valFace.textContent = state.camLastSeen > 0 ? `${state.camMeas.z.toFixed(0)} cm` : '-- cm';
+                if (!dom.pipWidget.classList.contains('hidden')) {
+                    const r2d = 180 / Math.PI;
+                    dom.telFps.textContent = state.fps;
+                    dom.telHead.textContent = `${e.x.toFixed(1)}, ${e.y.toFixed(1)}, ${e.z.toFixed(0)} cm`;
+                    dom.telImu.textContent = `${(state.gyro.x * r2d).toFixed(0)} ${(state.gyro.y * r2d).toFixed(0)} ${(state.gyro.z * r2d).toFixed(0)} °/s`;
+                }
+            }
+        }
+
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
